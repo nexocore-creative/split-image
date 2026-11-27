@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Split Image — cut a picture into tiles in your browser</title>
+<meta name="description" content="Split an image into columns, rows, grids or diagonal strips, name the files and download the tiles you want. Your image never leaves your device.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23e8542f' d='M2 2h13v13H2zM17 2h13v13H17zM2 17h13v13H2z'/%3E%3Cpath fill='%23171a21' d='M19 19h13v13H19z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="bar">
+  <a class="logo" href="./"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Split Image</a>
+  <nav><a href="#how">How it works</a><a href="#faq">FAQ</a></nav>
+</header>
+
+<main>
+  <section id="intro">
+    <h1>Split an image into tiles</h1>
+    <p class="lead">Columns, rows, grids or diagonals. Everything runs in your browser, so your image is never uploaded.</p>
+    <label id="drop" class="drop">
+      <input id="file" type="file" accept="image/*">
+      <strong>Drop an image here</strong>
+      <span class="btn primary">Choose image</span>
+      <span class="hint">or paste with Ctrl+V · JPG, PNG, WebP, AVIF, GIF, BMP</span>
+    </label>
+    <p id="loadError" class="error" role="alert" hidden></p>
+  </section>
+
+  <section id="editor" hidden>
+    <form id="panel" class="panel">
+      <fieldset>
+        <legend>How to split</legend>
+        <div class="seg">
+          <label><input type="radio" name="mode" value="v"><span>Vertically</span></label>
+          <label><input type="radio" name="mode" value="h"><span>Horizontally</span></label>
+          <label><input type="radio" name="mode" value="grid" checked><span>Grid</span></label>
+          <label><input type="radio" name="mode" value="diag"><span>Diagonally</span></label>
+        </div>
+        <div class="chips">
+          <button type="button" data-preset="v,2">Halves</button>
+          <button type="button" data-preset="v,3">Carousel ×3</button>
+          <button type="button" data-preset="grid,3,1">3 × 1</button>
+          <button type="button" data-preset="grid,3,3">3 × 3</button>
+        </div>
+      </fieldset>
+
+      <fieldset id="straight">
+        <legend>Piece size</legend>
+        <div class="seg">
+          <label><input type="radio" name="by" value="count" checked><span>By count</span></label>
+          <label><input type="radio" name="by" value="px"><span>By pixels</span></label>
+        </div>
+        <div class="fields">
+          <label data-axis="x" data-by="count">Columns<input id="cols" type="number" min="1" max="100" value="3"></label>
+          <label data-axis="y" data-by="count">Rows<input id="rows" type="number" min="1" max="100" value="3"></label>
+          <label data-axis="x" data-by="px">Width (px)<input id="pxw" type="number" min="1" value="500"></label>
+          <label data-axis="y" data-by="px">Height (px)<input id="pxh" type="number" min="1" value="500"></label>
+        </div>
+        <button type="button" id="reset" class="link">Reset line positions</button>
+      </fieldset>
+
+      <fieldset id="diagonal" hidden>
+        <legend>Diagonal cuts</legend>
+        <div class="fields">
+          <label>Direction
+            <select id="dir">
+              <option value="down">╲ Falling</option>
+              <option value="up">╱ Rising</option>
+              <option value="both">╳ Both</option>
+            </select>
+          </label>
+          <label>Strips<input id="strips" type="number" min="2" max="20" value="2"></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>File names</legend>
+        <div class="fields one">
+          <label>Base name<input id="base" type="text" autocomplete="off" spellcheck="false"></label>
+          <label>Pattern<input id="pattern" type="text" value="{name}_{n}" autocomplete="off" spellcheck="false"></label>
+        </div>
+        <div class="chips">
+          <button type="button" data-token="{name}">{name}</button>
+          <button type="button" data-token="{n}">{n}</button>
+          <button type="button" data-token="{row}">{row}</button>
+          <button type="button" data-token="{col}">{col}</button>
+        </div>
+        <div class="fields">
+          <label>Start number<input id="start" type="number" min="0" value="1"></label>
+          <label>Digits<input id="digits" type="number" min="1" max="6" value="2"></label>
+        </div>
+        <label class="check"><input type="checkbox" id="reverse">Number last-to-first</label>
+        <div class="fields one">
+          <label>ZIP name<input id="zipName" type="text" autocomplete="off" spellcheck="false"></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Save as</legend>
+        <div class="fields">
+          <label>Format
+            <select id="format">
+              <option value="auto">Same as original</option>
+              <option value="image/png">PNG</option>
+              <option value="image/jpeg">JPG</option>
+              <option value="image/webp">WebP</option>
+            </select>
+          </label>
+          <label id="qualityField">Quality <output id="qualityOut">92</output><input id="quality" type="range" min="40" max="100" value="92"></label>
+        </div>
+      </fieldset>
+
+      <p id="summary" class="summary" aria-live="polite"></p>
+      <button type="submit" id="go" class="btn primary wide">Download</button>
+      <button type="button" id="another" class="btn wide">Use another image</button>
+    </form>
+
+    <div class="stage">
+      <div class="toolbar">
+        <div class="seg">
+          <label><input type="radio" name="tool" value="pick" checked><span>Select tiles</span></label>
+          <label><input type="radio" name="tool" value="lines"><span>Move lines</span></label>
+        </div>
+        <div class="chips">
+          <button type="button" id="all">Select all</button>
+          <button type="button" id="none">Select none</button>
+          <button type="button" id="invert">Invert</button>
+        </div>
+      </div>
+      <p id="meta" class="meta"></p>
+      <div class="frame" id="frame">
+        <canvas id="preview"></canvas>
+        <svg id="overlay" preserveAspectRatio="none" aria-label="Split preview"></svg>
+      </div>
+      <p id="tip" class="hint"></p>
+      <details class="files" id="files">
+        <summary>File list — rename or tick individual tiles</summary>
+        <ol id="fileList"></ol>
+      </details>
+    </div>
+  </section>
+
+  <section id="how" class="prose">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li><b>Add an image.</b> Drop it, choose it or paste it.</li>
+      <li><b>Pick the cut.</b> Set a number of pieces or an exact pixel size, then drag any line to adjust it.</li>
+      <li><b>Select tiles.</b> Click or drag across the tiles you want to keep or leave out.</li>
+      <li><b>Name and download.</b> Set a naming pattern. One tile saves as an image, several save as a ZIP.</li>
+    </ol>
+  </section>
+
+  <section id="faq" class="prose">
+    <h2>Questions</h2>
+    <details><summary>Is my image uploaded anywhere?</summary><p>No. The splitting and the ZIP are made on your device.</p></details>
+    <details><summary>How do the file name patterns work?</summary><p>{name} is the base name, {n} is the tile number, and {row} and {col} are the tile’s position (diagonal cuts use them for the two strip directions). You can also rename single files in the file list under the preview.</p></details>
+    <details><summary>How do I cut an image in half?</summary><p>Press “Halves”, or choose Vertically or Horizontally with a count of 2.</p></details>
+    <details><summary>What happens when the pixel size does not divide evenly?</summary><p>The last column or row holds the remainder, so it is smaller than the others.</p></details>
+    <details><summary>How do diagonal cuts work?</summary><p>Two strips give two corner-to-corner triangles. Choosing both directions makes an X, or a diamond grid with more strips. Areas outside each piece are transparent, so these save as PNG or WebP.</p></details>
+    <details><summary>Are animations kept?</summary><p>No. An animated GIF, PNG or WebP is split using a single still frame.</p></details>
+    <details><summary>Is there a size limit?</summary><p>Very large images depend on your browser’s memory. You can make up to 400 tiles at once.</p></details>
+  </section>
+</main>
+
+<footer>Split Image · Runs entirely in your browser.</footer>
+
+<script src="zip.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
