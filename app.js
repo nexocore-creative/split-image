@@ -18,6 +18,7 @@
   let busy = false;
   let loadId = 0;
   let zoom = 1;          // 1 = the whole image fits the preview
+  let panX = 0, panY = 0; // top-left of the image inside the preview
   const viewport = $('viewport');
 
   const int = (id, min, max) => {
@@ -66,53 +67,78 @@
     $('intro').hidden = true;
     $('editor').hidden = false;
     $('meta').textContent = `${file.name || 'Pasted image'} · ${W} × ${H} px`;
-    zoom = 1;
-    layout();
-    viewport.scrollTo(0, 0);
+    fit();
     rebuild(true);
   }
 
-  /* ---------- zoom and pan ---------- */
+  /* ---------- zoom and move ---------- */
+
+  const isExpanded = () => document.body.classList.contains('expanded');
 
   // Screen pixels per image pixel when the whole image is visible.
   function fitScale() {
-    const expanded = document.body.classList.contains('expanded');
-    const height = expanded ? viewport.offsetHeight - 4 : (innerHeight || 800) - 184;
-    return Math.min(1, Math.max(50, viewport.offsetWidth - 4) / W, Math.max(200, height) / H);
+    return Math.min(1, Math.max(50, viewport.clientWidth) / W, Math.max(50, viewport.clientHeight) / H);
   }
 
   // Allows up to 800% of actual size, and always at least 8x the fitted view.
   const maxZoom = () => Math.max(8, 8 / fitScale());
 
+  // Sizes the preview area to suit the image and the window.
+  function sizeViewport() {
+    if (isExpanded()) return;
+    const available = Math.max(320, (innerHeight || 800) - 150);
+    const natural = H * Math.min(1, (viewport.clientWidth || W) / W);
+    viewport.style.height = `${Math.min(available, Math.max(360, natural))}px`;
+  }
+
+  // Places the image, always leaving part of it within reach.
   function layout() {
     const scale = fitScale() * zoom;
-    $('frame').style.width = `${W * scale}px`;
-    $('frame').style.height = `${H * scale}px`;
+    const w = W * scale, h = H * scale;
+    const keepX = Math.min(60, w), keepY = Math.min(60, h);
+    panX = Math.min(viewport.clientWidth - keepX, Math.max(keepX - w, panX));
+    panY = Math.min(viewport.clientHeight - keepY, Math.max(keepY - h, panY));
+    Object.assign($('frame').style, { left: `${panX}px`, top: `${panY}px`, width: `${w}px`, height: `${h}px` });
     $('frame').classList.toggle('sharp', scale >= 3);
     $('zoomLevel').textContent = `${Math.round(scale * 100)}%`;
-    $('zoomOut').disabled = $('zoomFit').disabled = zoom <= 1;
+    $('zoomOut').disabled = zoom <= 0.5;
     $('zoomIn').disabled = zoom >= maxZoom() - 0.001;
+  }
+
+  // Shows the whole image, centred.
+  function fit() {
+    sizeViewport();
+    zoom = 1;
+    const scale = fitScale();
+    panX = (viewport.clientWidth - W * scale) / 2;
+    panY = (viewport.clientHeight - H * scale) / 2;
+    layout();
+  }
+
+  function move(dx, dy) {
+    panX += dx;
+    panY += dy;
+    layout();
   }
 
   // Zooms while keeping the point at (clientX, clientY) still; defaults to the centre.
   function setZoom(value, clientX, clientY) {
     if (!image || busy) return;
     const view = viewport.getBoundingClientRect();
-    const x = clientX ?? view.left + viewport.clientWidth / 2;
-    const y = clientY ?? view.top + viewport.clientHeight / 2;
-    const before = overlay.getBoundingClientRect();
-    const fx = (x - before.left) / before.width, fy = (y - before.top) / before.height;
-    zoom = Math.min(maxZoom(), Math.max(1, value));
+    const x = clientX === undefined ? viewport.clientWidth / 2 : clientX - view.left - viewport.clientLeft;
+    const y = clientY === undefined ? viewport.clientHeight / 2 : clientY - view.top - viewport.clientTop;
+    const next = Math.min(maxZoom(), Math.max(0.5, value));
+    const ratio = next / zoom;
+    zoom = next;
+    panX = x - (x - panX) * ratio;
+    panY = y - (y - panY) * ratio;
     layout();
-    const after = overlay.getBoundingClientRect();
-    viewport.scrollLeft += after.left + fx * after.width - x;
-    viewport.scrollTop += after.top + fy * after.height - y;
     drawOverlay();
   }
 
   $('zoomIn').onclick = () => setZoom(zoom * 1.5);
   $('zoomOut').onclick = () => setZoom(zoom / 1.5);
-  $('zoomFit').onclick = () => setZoom(1);
+  $('zoomFit').onclick = () => { fit(); drawOverlay(); };
 
   // Fills the window with the image workspace.
   function setExpanded(on) {
@@ -121,49 +147,32 @@
     $('expand').textContent = on ? 'Close' : 'Expand';
     $('expand').setAttribute('aria-pressed', on);
     if (!image) return;
-    layout();
+    fit();
     drawOverlay();
   }
-  $('expand').onclick = () => setExpanded(!document.body.classList.contains('expanded'));
+  $('expand').onclick = () => setExpanded(!isExpanded());
   addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && document.body.classList.contains('expanded')) setExpanded(false);
+    if (e.key === 'Escape' && isExpanded()) setExpanded(false);
   });
 
-  // Ctrl + wheel (or a trackpad pinch) zooms; a plain wheel still scrolls.
+  // The mouse wheel (or a trackpad) zooms toward the pointer.
   viewport.addEventListener('wheel', (e) => {
-    if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
     const pixels = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
-    setZoom(zoom * Math.exp(-Math.max(-100, Math.min(100, pixels)) * 0.003), e.clientX, e.clientY);
+    const speed = e.ctrlKey ? 0.006 : 0.0018; // trackpad pinches send small ctrl+wheel steps
+    setZoom(zoom * Math.exp(-Math.max(-100, Math.min(100, pixels)) * speed), e.clientX, e.clientY);
   }, { passive: false });
 
   viewport.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !image) return;
+    const arrows = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] };
     if (e.key === '+' || e.key === '=') setZoom(zoom * 1.5);
     else if (e.key === '-') setZoom(zoom / 1.5);
-    else if (e.key === '0') setZoom(1);
+    else if (e.key === '0') { fit(); drawOverlay(); }
+    else if (e.target === viewport && arrows[e.key]) move(...arrows[e.key]);
     else return;
     e.preventDefault();
   });
-
-  // Mouse panning: the Pan tool, or the middle button with any tool. Touch scrolls natively.
-  let panFrom = null;
-  viewport.addEventListener('pointerdown', (e) => {
-    const panning = e.button === 1 || (e.button === 0 && radio('tool') === 'pan');
-    if (!panning || e.pointerType === 'touch') return;
-    e.preventDefault();
-    panFrom = { x: e.clientX + viewport.scrollLeft, y: e.clientY + viewport.scrollTop };
-    viewport.setPointerCapture(e.pointerId);
-    viewport.classList.add('panning');
-  });
-  viewport.addEventListener('pointermove', (e) => {
-    if (!panFrom) return;
-    viewport.scrollLeft = panFrom.x - e.clientX;
-    viewport.scrollTop = panFrom.y - e.clientY;
-  });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-    viewport.addEventListener(type, () => { panFrom = null; viewport.classList.remove('panning'); });
-  }
 
   /* ---------- geometry ---------- */
 
@@ -298,19 +307,13 @@
 
   function drawOverlay() {
     overlay.textContent = '';
-    const tool = radio('tool');
-    const picking = tool === 'pick';
-    viewport.classList.toggle('pan', tool === 'pan');
-    overlay.classList.toggle('picking', picking);
     const u = unit();
     const labels = [];
     tiles.forEach((t, i) => {
       const points = t.points.map((p) => p.join(',')).join(' ');
       const poly = svg('polygon', { points, class: 'tile', 'data-i': i });
-      if (picking) {
-        poly.setAttribute('tabindex', '0');
-        poly.setAttribute('role', 'checkbox');
-      }
+      poly.setAttribute('tabindex', '0');
+      poly.setAttribute('role', 'checkbox');
       overlay.append(poly);
       const small = Math.min(t.box.w, t.box.h) / u;
       if (small >= 22) {
@@ -325,7 +328,7 @@
       overlay.append(svg('polygon', { points, class: 'cut' }), svg('polygon', { points, class: 'cut2' }));
     });
     overlay.append(...labels);
-    if (tool === 'lines' && !tooMany) {
+    if (radio('mode') !== 'diag' && !tooMany) {
       [['x', xs], ['y', ys]].forEach(([axis, list]) => list.forEach((v, i) => {
         const attrs = axis === 'x' ? { x1: v, x2: v, y1: 0, y2: H } : { x1: 0, x2: W, y1: v, y2: v };
         overlay.append(svg('line', {
@@ -419,8 +422,6 @@
       const axisUsed = mode === 'grid' || (mode === 'v' && el.dataset.axis === 'x') || (mode === 'h' && el.dataset.axis === 'y');
       el.hidden = !axisUsed || el.dataset.by !== radio('by');
     });
-    document.querySelector('input[name=tool][value=lines]').disabled = diag;
-    if (diag && radio('tool') === 'lines') setRadio('tool', 'pick');
     if (reset) {
       xs = cuts('x');
       ys = cuts('y');
@@ -432,11 +433,7 @@
     const jpg = $('format').querySelector('option[value="image/jpeg"]');
     jpg.disabled = diag;
     tiles = buildTiles();
-    $('tip').textContent = {
-      pick: 'Click or drag across the tiles you want. Only highlighted tiles download. With none selected, all of them do.',
-      lines: 'Drag a line to move it, or focus it and use the arrow keys (Shift moves 10 px).',
-      pan: 'Drag to move around the zoomed image.',
-    }[radio('tool')];
+    $('tip').textContent = `Scroll to zoom, drag to move. Click tiles to select them (Shift + drag for several).${diag ? '' : ' Drag a cut line to adjust it.'}`;
     drawOverlay();
     buildList();
   }
@@ -454,42 +451,84 @@
     buildList();
   }
 
+  const pointers = new Map(); // active pointers, for dragging and pinching
   let drag = null;
 
   function toggle(i, on) {
     if (on) selected.add(i); else selected.delete(i);
   }
 
-  overlay.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
-    const t = e.target;
-    if (t.classList.contains('hit')) drag = { axis: t.dataset.axis, i: +t.dataset.i };
-    else if (t.classList.contains('tile') && overlay.classList.contains('picking')) {
-      const i = +t.dataset.i;
-      drag = { paint: !selected.has(i) };
-      toggle(i, drag.paint);
-      refreshSelection();
-    } else return;
+  const spread = () => {
+    const [a, b] = [...pointers.values()];
+    return { distance: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+
+  viewport.addEventListener('pointerdown', (e) => {
+    if (!image || (e.button !== 0 && e.button !== 1)) return;
     e.preventDefault();
-    overlay.setPointerCapture(e.pointerId);
+    viewport.focus({ preventScroll: true });
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    viewport.setPointerCapture(e.pointerId);
+    if (pointers.size === 2) {
+      drag = { pinch: spread() };
+      return;
+    }
+    const t = e.target;
+    const tile = e.button === 0 && t.classList.contains('tile') ? +t.dataset.i : null;
+    if (e.button === 0 && t.classList.contains('hit')) {
+      drag = { axis: t.dataset.axis, i: +t.dataset.i };
+    } else if (e.shiftKey && tile !== null) {
+      drag = { paint: !selected.has(tile) };
+      toggle(tile, drag.paint);
+      refreshSelection();
+    } else {
+      // A press that stays put is a click; once it travels it moves the image.
+      drag = { tile, fromX: e.clientX, fromY: e.clientY, moved: false };
+    }
   });
 
-  overlay.addEventListener('pointermove', (e) => {
-    if (!drag) return;
-    if (drag.axis) {
+  viewport.addEventListener('pointermove', (e) => {
+    const last = pointers.get(e.pointerId);
+    if (!last || !drag) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (drag.pinch) {
+      if (pointers.size < 2) return;
+      const now = spread();
+      move(now.x - drag.pinch.x, now.y - drag.pinch.y);
+      if (drag.pinch.distance) setZoom(zoom * (now.distance / drag.pinch.distance), now.x, now.y);
+      drag.pinch = now;
+    } else if (drag.axis) {
       const r = overlay.getBoundingClientRect();
       const v = drag.axis === 'x' ? ((e.clientX - r.left) / r.width) * W : ((e.clientY - r.top) / r.height) * H;
       moveLine(drag.axis, drag.i, v);
-    } else {
+    } else if (drag.paint !== undefined) {
       const el = document.elementFromPoint(e.clientX, e.clientY);
       if (el && el.classList.contains('tile')) {
         toggle(+el.dataset.i, drag.paint);
         refreshSelection();
       }
+    } else {
+      if (!drag.moved) {
+        if (Math.hypot(e.clientX - drag.fromX, e.clientY - drag.fromY) < 5) return;
+        drag.moved = true;
+        viewport.classList.add('panning');
+        move(e.clientX - drag.fromX, e.clientY - drag.fromY);
+      } else {
+        move(e.clientX - last.x, e.clientY - last.y);
+      }
     }
   });
 
-  for (const type of ['pointerup', 'pointercancel']) overlay.addEventListener(type, () => { drag = null; });
+  function release(e) {
+    if (!pointers.delete(e.pointerId)) return;
+    if (e.type === 'pointerup' && drag && drag.moved === false && drag.tile !== null && !busy) {
+      toggle(drag.tile, !selected.has(drag.tile));
+      refreshSelection();
+    }
+    drag = null; // lifting one finger of a pinch ends the gesture
+    viewport.classList.remove('panning');
+  }
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) viewport.addEventListener(type, release);
 
   overlay.addEventListener('keydown', (e) => {
     const t = e.target;
@@ -523,7 +562,6 @@
   $('none').onclick = () => { selected.clear(); refreshSelection(); };
   $('invert').onclick = () => { selected = new Set(tiles.map((_, i) => i).filter((i) => !selected.has(i))); refreshSelection(); };
   $('reset').onclick = () => rebuild(true);
-  document.querySelectorAll('input[name=tool]').forEach((el) => el.addEventListener('change', () => rebuild(false)));
 
   // Settings that change the cut
   ['cols', 'rows', 'pxw', 'pxh', 'strips', 'dir'].forEach((id) => $(id).addEventListener('input', () => rebuild(true)));
@@ -650,5 +688,9 @@
     document.body.classList.remove('dragging');
     load(e.dataTransfer.files[0]);
   });
-  addEventListener('resize', () => { if (image) { layout(); drawOverlay(); } });
+  addEventListener('resize', () => {
+    if (!image) return;
+    if (zoom === 1) fit(); else { sizeViewport(); layout(); }
+    drawOverlay();
+  });
 })();
