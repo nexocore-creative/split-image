@@ -4,7 +4,6 @@
   const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
   const $ = (id) => document.getElementById(id);
   const radio = (name) => document.querySelector(`input[name="${name}"]:checked`).value;
-  const setRadio = (name, value) => { document.querySelector(`input[name="${name}"][value="${value}"]`).checked = true; };
   const overlay = $('overlay');
 
   let image = null;      // ImageBitmap
@@ -275,18 +274,12 @@
 
   // Final file names for every tile, unique, so a name never depends on what is selected.
   function fileNames() {
-    const pattern = $('pattern').value || '{name}_{n}';
     const base = $('base').value || 'image';
-    const start = int('start', 0, 999999);
-    const digits = int('digits', 1, 6);
-    const pad = (v) => String(v).padStart(digits, '0');
     const ext = EXT[format()];
     const used = new Set();
     return tiles.map((t, i) => {
-      const n = start + ($('reverse').checked ? tiles.length - 1 - i : i);
-      const values = { name: base, n: pad(n), row: String(t.row), col: String(t.col) };
-      const raw = custom.get(i) ?? pattern.replace(/\{(name|n|row|col)\}/g, (_, k) => values[k]);
-      const stem = clean(raw) || `tile_${pad(n)}`;
+      const fallback = `${base}_${String(i + 1).padStart(2, '0')}`;
+      const stem = clean(custom.get(i) ?? fallback) || `tile_${i + 1}`;
       let name = `${stem}.${ext}`;
       for (let k = 2; used.has(name.toLowerCase()); k++) name = `${stem}-${k}.${ext}`;
       used.add(name.toLowerCase());
@@ -387,11 +380,9 @@
         el.setAttribute('aria-label', `Tile ${+el.dataset.i + 1}`);
       }
     });
-    // Labels show the number that {n} will produce.
-    const start = int('start', 0, 999999);
     overlay.querySelectorAll('text').forEach((el) => {
       const i = +el.dataset.label;
-      el.textContent = start + ($('reverse').checked ? tiles.length - 1 - i : i);
+      el.textContent = i + 1;
       el.classList.toggle('off', skipped(i));
     });
     $('fileList').querySelectorAll('input[type=checkbox]').forEach((el) => { el.checked = selected.has(+el.dataset.i); });
@@ -568,32 +559,9 @@
   document.querySelectorAll('input[name=mode],input[name=by]').forEach((el) => el.addEventListener('change', () => rebuild(true)));
 
   // Settings that only change names or encoding
-  ['base', 'pattern', 'start', 'digits', 'reverse'].forEach((id) => $(id).addEventListener('input', () => {
-    refreshNames();
-    refreshSelection();
-  }));
+  $('base').addEventListener('input', refreshNames);
   $('format').addEventListener('change', () => rebuild(false));
   $('quality').addEventListener('input', () => { $('qualityOut').textContent = $('quality').value; });
-
-  document.querySelectorAll('[data-preset]').forEach((b) => {
-    b.onclick = () => {
-      const [mode, a, c] = b.dataset.preset.split(',');
-      setRadio('mode', mode);
-      setRadio('by', 'count');
-      $('cols').value = a;
-      $('rows').value = c || (mode === 'grid' ? a : 1);
-      rebuild(true);
-    };
-  });
-
-  document.querySelectorAll('[data-token]').forEach((b) => {
-    b.onclick = () => {
-      const el = $('pattern');
-      el.setRangeText(b.dataset.token, el.selectionStart, el.selectionEnd, 'end');
-      el.focus();
-      el.dispatchEvent(new Event('input'));
-    };
-  });
 
   /* ---------- export ---------- */
 

@@ -6,7 +6,7 @@
 <title>Split Image — cut a picture into tiles in your browser</title>
 <meta name="description" content="Split an image into columns, rows, grids or diagonal strips, name the files and download the tiles you want. Your image never leaves your device.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
 <main>
@@ -34,12 +34,6 @@
           <label><input type="radio" name="mode" value="h" checked><span>Horizontally</span></label>
           <label><input type="radio" name="mode" value="grid"><span>Grid</span></label>
           <label><input type="radio" name="mode" value="diag"><span>Diagonally</span></label>
-        </div>
-        <div class="chips">
-          <button type="button" data-preset="v,2">Halves</button>
-          <button type="button" data-preset="v,3">Carousel ×3</button>
-          <button type="button" data-preset="grid,3,1">3 × 1</button>
-          <button type="button" data-preset="grid,3,3">3 × 3</button>
         </div>
       </fieldset>
 
@@ -76,19 +70,7 @@
         <legend>File names</legend>
         <div class="fields one">
           <label>Base name<input id="base" type="text" autocomplete="off" spellcheck="false"></label>
-          <label>Pattern<input id="pattern" type="text" value="{name}_{n}" autocomplete="off" spellcheck="false"></label>
         </div>
-        <div class="chips">
-          <button type="button" data-token="{name}">{name}</button>
-          <button type="button" data-token="{n}">{n}</button>
-          <button type="button" data-token="{row}">{row}</button>
-          <button type="button" data-token="{col}">{col}</button>
-        </div>
-        <div class="fields">
-          <label>Start number<input id="start" type="number" min="0" value="1"></label>
-          <label>Digits<input id="digits" type="number" min="1" max="6" value="2"></label>
-        </div>
-        <label class="check"><input type="checkbox" id="reverse">Number last-to-first</label>
         <div class="fields one">
           <label>ZIP name<input id="zipName" type="text" autocomplete="off" spellcheck="false"></label>
         </div>
@@ -151,7 +133,7 @@
       <li><strong>Pick the cut</strong>: a number of pieces or an exact pixel size. Drag any cut line to adjust it.</li>
       <li><strong>Zoom and move</strong>: scroll over the image to zoom and drag it to move. <strong>Fit</strong> recentres it, <strong>Expand</strong> fills the window and Esc returns.</li>
       <li><strong>Select tiles</strong> by clicking them, or hold Shift and drag across several. Only those download; with none selected, you get them all.</li>
-      <li><strong>Name your files</strong> with a pattern. One tile saves as an image, several save as a ZIP.</li>
+      <li><strong>Name your files</strong> with a base name, or rename single tiles in the file list. One tile saves as an image, several save as a ZIP.</li>
       <li>Everything runs in your browser. Your image is never uploaded.</li>
     </ul>
   </section>
@@ -162,6 +144,6 @@
 </main>
 
 <script src="zip.js?v=3"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
