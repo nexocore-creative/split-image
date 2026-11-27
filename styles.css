@@ -50,8 +50,18 @@ input[type=checkbox]{accent-color:var(--accent)}
 .stage{text-align:center;min-width:0}
 .toolbar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
 .toolbar .chips{margin:0}
-.frame{position:relative;display:inline-block;max-width:100%;line-height:0;background:repeating-conic-gradient(#8883 0 25%,transparent 0 50%) 0 0/18px 18px}
-canvas#preview{max-width:100%;height:auto}
+.seg.tools{grid-template-columns:repeat(3,auto)}
+.zoom{display:flex;justify-content:center;align-items:center;gap:6px;margin-bottom:8px}
+.zoom button{min-width:34px;padding:4px 11px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-weight:600;cursor:pointer}
+.zoom button:disabled{opacity:.4;cursor:default}
+.zoom output{min-width:56px;font-size:13px;color:var(--muted)}
+.viewport{overflow:auto;max-height:calc(75vh + 4px);padding:2px}
+.viewport.pan{cursor:grab}
+.viewport.panning,.viewport.panning *{cursor:grabbing!important}
+.viewport:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.frame.sharp canvas{image-rendering:pixelated}
+.frame{position:relative;margin:0 auto;line-height:0;background:repeating-conic-gradient(#8883 0 25%,transparent 0 50%) 0 0/18px 18px}
+canvas#preview{display:block;width:100%;height:100%}
 #overlay{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 #overlay .cut{stroke:#fff;stroke-width:3;vector-effect:non-scaling-stroke;pointer-events:none;fill:none}
 #overlay .cut2{stroke:var(--accent);stroke-width:1.5;stroke-dasharray:6 4;vector-effect:non-scaling-stroke;pointer-events:none;fill:none}

@@ -17,6 +17,8 @@
   let tooMany = false;
   let busy = false;
   let loadId = 0;
+  let zoom = 1;          // 1 = the whole image fits the preview
+  const viewport = $('viewport');
 
   const int = (id, min, max) => {
     const v = Math.round(Number($(id).value));
@@ -51,13 +53,11 @@
     $('pxw').value = Math.ceil(W / 3);
     $('pxh').value = Math.ceil(H / 3);
 
-    const scale = Math.min(1, 1600 / Math.max(W, H));
+    // Keep as much detail as browsers handle comfortably, so zooming stays sharp.
+    const scale = Math.min(1, 8192 / Math.max(W, H), Math.sqrt(24e6 / (W * H)));
     const canvas = $('preview');
     canvas.width = Math.max(1, Math.round(W * scale));
     canvas.height = Math.max(1, Math.round(H * scale));
-    // Keep the preview on screen for tall images.
-    canvas.style.maxHeight = '75vh';
-    canvas.style.width = 'auto';
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
@@ -66,7 +66,86 @@
     $('intro').hidden = true;
     $('editor').hidden = false;
     $('meta').textContent = `${file.name || 'Pasted image'} · ${W} × ${H} px`;
+    zoom = 1;
+    layout();
+    viewport.scrollTo(0, 0);
     rebuild(true);
+  }
+
+  /* ---------- zoom and pan ---------- */
+
+  // Screen pixels per image pixel when the whole image is visible.
+  function fitScale() {
+    return Math.min(1, Math.max(50, viewport.offsetWidth - 4) / W, ((innerHeight || 800) * 0.75) / H);
+  }
+
+  // Allows up to 800% of actual size, and always at least 8x the fitted view.
+  const maxZoom = () => Math.max(8, 8 / fitScale());
+
+  function layout() {
+    const scale = fitScale() * zoom;
+    $('frame').style.width = `${W * scale}px`;
+    $('frame').style.height = `${H * scale}px`;
+    $('frame').classList.toggle('sharp', scale >= 3);
+    $('zoomLevel').textContent = `${Math.round(scale * 100)}%`;
+    $('zoomOut').disabled = $('zoomFit').disabled = zoom <= 1;
+    $('zoomIn').disabled = zoom >= maxZoom() - 0.001;
+  }
+
+  // Zooms while keeping the point at (clientX, clientY) still; defaults to the centre.
+  function setZoom(value, clientX, clientY) {
+    if (!image || busy) return;
+    const view = viewport.getBoundingClientRect();
+    const x = clientX ?? view.left + viewport.clientWidth / 2;
+    const y = clientY ?? view.top + viewport.clientHeight / 2;
+    const before = overlay.getBoundingClientRect();
+    const fx = (x - before.left) / before.width, fy = (y - before.top) / before.height;
+    zoom = Math.min(maxZoom(), Math.max(1, value));
+    layout();
+    const after = overlay.getBoundingClientRect();
+    viewport.scrollLeft += after.left + fx * after.width - x;
+    viewport.scrollTop += after.top + fy * after.height - y;
+    drawOverlay();
+  }
+
+  $('zoomIn').onclick = () => setZoom(zoom * 1.5);
+  $('zoomOut').onclick = () => setZoom(zoom / 1.5);
+  $('zoomFit').onclick = () => setZoom(1);
+
+  // Ctrl + wheel (or a trackpad pinch) zooms; a plain wheel still scrolls.
+  viewport.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const pixels = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+    setZoom(zoom * Math.exp(-Math.max(-100, Math.min(100, pixels)) * 0.003), e.clientX, e.clientY);
+  }, { passive: false });
+
+  viewport.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === '+' || e.key === '=') setZoom(zoom * 1.5);
+    else if (e.key === '-') setZoom(zoom / 1.5);
+    else if (e.key === '0') setZoom(1);
+    else return;
+    e.preventDefault();
+  });
+
+  // Mouse panning: the Pan tool, or the middle button with any tool. Touch scrolls natively.
+  let panFrom = null;
+  viewport.addEventListener('pointerdown', (e) => {
+    const panning = e.button === 1 || (e.button === 0 && radio('tool') === 'pan');
+    if (!panning || e.pointerType === 'touch') return;
+    e.preventDefault();
+    panFrom = { x: e.clientX + viewport.scrollLeft, y: e.clientY + viewport.scrollTop };
+    viewport.setPointerCapture(e.pointerId);
+    viewport.classList.add('panning');
+  });
+  viewport.addEventListener('pointermove', (e) => {
+    if (!panFrom) return;
+    viewport.scrollLeft = panFrom.x - e.clientX;
+    viewport.scrollTop = panFrom.y - e.clientY;
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    viewport.addEventListener(type, () => { panFrom = null; viewport.classList.remove('panning'); });
   }
 
   /* ---------- geometry ---------- */
@@ -202,7 +281,9 @@
 
   function drawOverlay() {
     overlay.textContent = '';
-    const picking = radio('tool') === 'pick' || radio('mode') === 'diag';
+    const tool = radio('tool');
+    const picking = tool === 'pick';
+    viewport.classList.toggle('pan', tool === 'pan');
     overlay.classList.toggle('picking', picking);
     const u = unit();
     const labels = [];
@@ -227,7 +308,7 @@
       overlay.append(svg('polygon', { points, class: 'cut' }), svg('polygon', { points, class: 'cut2' }));
     });
     overlay.append(...labels);
-    if (!picking && !tooMany) {
+    if (tool === 'lines' && !tooMany) {
       [['x', xs], ['y', ys]].forEach(([axis, list]) => list.forEach((v, i) => {
         const attrs = axis === 'x' ? { x1: v, x2: v, y1: 0, y2: H } : { x1: 0, x2: W, y1: v, y2: v };
         overlay.append(svg('line', {
@@ -322,7 +403,7 @@
       el.hidden = !axisUsed || el.dataset.by !== radio('by');
     });
     document.querySelector('input[name=tool][value=lines]').disabled = diag;
-    if (diag) setRadio('tool', 'pick');
+    if (diag && radio('tool') === 'lines') setRadio('tool', 'pick');
     if (reset) {
       xs = cuts('x');
       ys = cuts('y');
@@ -334,9 +415,11 @@
     const jpg = $('format').querySelector('option[value="image/jpeg"]');
     jpg.disabled = diag;
     tiles = buildTiles();
-    $('tip').textContent = radio('tool') === 'pick'
-      ? 'Click or drag across the tiles you want. Only highlighted tiles download. With none selected, all of them do.'
-      : 'Drag a line to move it, or focus it and use the arrow keys (Shift moves 10 px).';
+    $('tip').textContent = {
+      pick: 'Click or drag across the tiles you want. Only highlighted tiles download. With none selected, all of them do.',
+      lines: 'Drag a line to move it, or focus it and use the arrow keys (Shift moves 10 px).',
+      pan: 'Drag to move around the zoomed image.',
+    }[radio('tool')];
     drawOverlay();
     buildList();
   }
@@ -550,5 +633,5 @@
     document.body.classList.remove('dragging');
     load(e.dataTransfer.files[0]);
   });
-  addEventListener('resize', () => { if (image) drawOverlay(); });
+  addEventListener('resize', () => { if (image) { layout(); drawOverlay(); } });
 })();
