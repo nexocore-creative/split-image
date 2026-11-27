@@ -55,7 +55,15 @@ input[type=checkbox]{accent-color:var(--accent)}
 .zoom button{min-width:34px;padding:4px 11px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-weight:600;cursor:pointer}
 .zoom button:disabled{opacity:.4;cursor:default}
 .zoom output{min-width:56px;font-size:13px;color:var(--muted)}
-.viewport{overflow:auto;max-height:calc(75vh + 4px);padding:2px}
+.viewport{overflow:auto;max-height:max(204px,calc(100vh - 180px));padding:2px}
+/* Once an image is loaded the workspace uses the whole window; the rest stays centred. */
+main:has(#editor:not([hidden])){max-width:1900px}
+main:has(#editor:not([hidden]))>:not(#editor){max-width:928px;margin-left:auto;margin-right:auto}
+.stage{position:sticky;top:8px}
+.stage.expanded{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;padding:12px;background:var(--bg)}
+.stage.expanded .viewport{flex:1;min-height:0;max-height:none}
+.stage.expanded .files{display:none}
+body.expanded{overflow:hidden}
 .viewport.pan{cursor:grab}
 .viewport.panning,.viewport.panning *{cursor:grabbing!important}
 .viewport:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
@@ -92,4 +100,5 @@ footer{margin-top:32px;text-align:center;color:var(--muted);font-size:.9rem}
   h1{font-size:1.8rem}
   #editor{grid-template-columns:minmax(0,1fr)}
   .stage{order:-1}
+  .stage:not(.expanded){position:static}
 }

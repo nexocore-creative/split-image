@@ -6,7 +6,7 @@
 <title>Split Image — cut a picture into tiles in your browser</title>
 <meta name="description" content="Split an image into columns, rows, grids or diagonal strips, name the files and download the tiles you want. Your image never leaves your device.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 <main>
@@ -133,6 +133,7 @@
         <output id="zoomLevel" aria-live="polite">100%</output>
         <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
         <button type="button" id="zoomFit">Fit</button>
+        <button type="button" id="expand" aria-pressed="false">Expand</button>
       </div>
       <div class="viewport" id="viewport" tabindex="0" aria-label="Preview area. Plus and minus keys zoom, zero fits.">
         <div class="frame" id="frame">
@@ -153,7 +154,7 @@
     <ul>
       <li><strong>Add an image</strong> by dropping it, choosing it or pasting it.</li>
       <li><strong>Pick the cut</strong>: a number of pieces or an exact pixel size. Drag any line to adjust it.</li>
-      <li><strong>Zoom in</strong> with the + and − buttons or Ctrl + mouse wheel, then move around with Pan, the scrollbars or a middle-button drag.</li>
+      <li><strong>Zoom in</strong> with the + and − buttons or Ctrl + mouse wheel, then move around with Pan, the scrollbars or a middle-button drag. <strong>Expand</strong> fills the window with the image; press Esc to return.</li>
       <li><strong>Select tiles</strong> by clicking or dragging across them. Only those download; with none selected, you get them all.</li>
       <li><strong>Name your files</strong> with a pattern. One tile saves as an image, several save as a ZIP.</li>
       <li>Everything runs in your browser. Your image is never uploaded.</li>
@@ -166,6 +167,6 @@
 </main>
 
 <script src="zip.js?v=3"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

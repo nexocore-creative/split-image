@@ -76,7 +76,9 @@
 
   // Screen pixels per image pixel when the whole image is visible.
   function fitScale() {
-    return Math.min(1, Math.max(50, viewport.offsetWidth - 4) / W, ((innerHeight || 800) * 0.75) / H);
+    const expanded = document.body.classList.contains('expanded');
+    const height = expanded ? viewport.offsetHeight - 4 : (innerHeight || 800) - 184;
+    return Math.min(1, Math.max(50, viewport.offsetWidth - 4) / W, Math.max(200, height) / H);
   }
 
   // Allows up to 800% of actual size, and always at least 8x the fitted view.
@@ -111,6 +113,21 @@
   $('zoomIn').onclick = () => setZoom(zoom * 1.5);
   $('zoomOut').onclick = () => setZoom(zoom / 1.5);
   $('zoomFit').onclick = () => setZoom(1);
+
+  // Fills the window with the image workspace.
+  function setExpanded(on) {
+    document.body.classList.toggle('expanded', on);
+    document.querySelector('.stage').classList.toggle('expanded', on);
+    $('expand').textContent = on ? 'Close' : 'Expand';
+    $('expand').setAttribute('aria-pressed', on);
+    if (!image) return;
+    layout();
+    drawOverlay();
+  }
+  $('expand').onclick = () => setExpanded(!document.body.classList.contains('expanded'));
+  addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.body.classList.contains('expanded')) setExpanded(false);
+  });
 
   // Ctrl + wheel (or a trackpad pinch) zooms; a plain wheel still scrolls.
   viewport.addEventListener('wheel', (e) => {
