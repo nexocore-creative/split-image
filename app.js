@@ -12,7 +12,7 @@
   let W = 0, H = 0;
   let xs = [], ys = [];  // inner cut positions in image pixels
   let tiles = [];        // { points, box, row, col }
-  let off = new Set();   // indexes of unselected tiles
+  let selected = new Set(); // indexes of picked tiles; empty means download all
   let custom = new Map(); // index -> user-typed file name (no extension)
   let tooMany = false;
   let busy = false;
@@ -270,10 +270,17 @@
     refreshSummary(names);
   }
 
+  // The tiles to download: the picked ones, or every tile when none is picked.
+  function chosenTiles() {
+    return tiles.map((_, i) => i).filter((i) => !selected.size || selected.has(i));
+  }
+
   function refreshSelection() {
+    const skipped = (i) => selected.size > 0 && !selected.has(i);
     overlay.querySelectorAll('.tile').forEach((el) => {
-      const on = !off.has(+el.dataset.i);
-      el.classList.toggle('off', !on);
+      const on = selected.has(+el.dataset.i);
+      el.classList.toggle('on', on);
+      el.classList.toggle('off', skipped(+el.dataset.i));
       if (el.hasAttribute('role')) {
         el.setAttribute('aria-checked', on);
         el.setAttribute('aria-label', `Tile ${+el.dataset.i + 1}`);
@@ -284,21 +291,23 @@
     overlay.querySelectorAll('text').forEach((el) => {
       const i = +el.dataset.label;
       el.textContent = start + ($('reverse').checked ? tiles.length - 1 - i : i);
-      el.classList.toggle('off', off.has(i));
+      el.classList.toggle('off', skipped(i));
     });
-    $('fileList').querySelectorAll('input[type=checkbox]').forEach((el) => { el.checked = !off.has(+el.dataset.i); });
+    $('fileList').querySelectorAll('input[type=checkbox]').forEach((el) => { el.checked = selected.has(+el.dataset.i); });
     refreshSummary();
   }
 
   function refreshSummary(names = fileNames()) {
-    const chosen = tiles.map((_, i) => i).filter((i) => !off.has(i));
+    const chosen = chosenTiles();
     const summary = $('summary');
     if (tooMany) summary.textContent = `That makes more than ${MAX_TILES} tiles. Use fewer or larger pieces.`;
-    else if (!chosen.length) summary.textContent = 'No tiles selected.';
+    else if (!selected.size) summary.textContent = `Nothing selected, so all ${tiles.length} tiles will download.`;
     else summary.textContent = `${chosen.length} of ${tiles.length} selected · first file: ${names[chosen[0]]}`;
     if (busy) return;
     $('go').disabled = !chosen.length;
-    $('go').textContent = chosen.length === 1 ? 'Download image' : `Download ${chosen.length || ''} tiles (ZIP)`;
+    const which = selected.size ? 'selected' : 'all';
+    $('go').textContent = chosen.length > 1 ? `Download ${which} ${chosen.length} tiles (ZIP)`
+      : selected.size ? 'Download selected tile' : 'Download image';
   }
 
   // reset: recompute line positions from the settings and clear selection
@@ -317,7 +326,7 @@
     if (reset) {
       xs = cuts('x');
       ys = cuts('y');
-      off = new Set();
+      selected = new Set();
       custom = new Map();
     }
     const type = format();
@@ -326,7 +335,7 @@
     jpg.disabled = diag;
     tiles = buildTiles();
     $('tip').textContent = radio('tool') === 'pick'
-      ? 'Click or drag across tiles to include or leave them out. Dimmed tiles are skipped.'
+      ? 'Click or drag across the tiles you want. Only highlighted tiles download. With none selected, all of them do.'
       : 'Drag a line to move it, or focus it and use the arrow keys (Shift moves 10 px).';
     drawOverlay();
     buildList();
@@ -348,7 +357,7 @@
   let drag = null;
 
   function toggle(i, on) {
-    if (on) off.delete(i); else off.add(i);
+    if (on) selected.add(i); else selected.delete(i);
   }
 
   overlay.addEventListener('pointerdown', (e) => {
@@ -357,7 +366,7 @@
     if (t.classList.contains('hit')) drag = { axis: t.dataset.axis, i: +t.dataset.i };
     else if (t.classList.contains('tile') && overlay.classList.contains('picking')) {
       const i = +t.dataset.i;
-      drag = { paint: off.has(i) };
+      drag = { paint: !selected.has(i) };
       toggle(i, drag.paint);
       refreshSelection();
     } else return;
@@ -393,7 +402,7 @@
       overlay.querySelector(`.hit[data-axis="${axis}"][data-i="${i}"]`).focus();
     } else if (t.classList.contains('tile') && (e.key === ' ' || e.key === 'Enter')) {
       e.preventDefault();
-      toggle(+t.dataset.i, off.has(+t.dataset.i));
+      toggle(+t.dataset.i, !selected.has(+t.dataset.i));
       refreshSelection();
     }
   });
@@ -410,9 +419,9 @@
   });
   $('fileList').addEventListener('focusout', () => setTimeout(refreshNames));
 
-  $('all').onclick = () => { off.clear(); refreshSelection(); };
-  $('none').onclick = () => { off = new Set(tiles.map((_, i) => i)); refreshSelection(); };
-  $('invert').onclick = () => { off = new Set(tiles.map((_, i) => i).filter((i) => !off.has(i))); refreshSelection(); };
+  $('all').onclick = () => { selected = new Set(tiles.map((_, i) => i)); refreshSelection(); };
+  $('none').onclick = () => { selected.clear(); refreshSelection(); };
+  $('invert').onclick = () => { selected = new Set(tiles.map((_, i) => i).filter((i) => !selected.has(i))); refreshSelection(); };
   $('reset').onclick = () => rebuild(true);
   document.querySelectorAll('input[name=tool]').forEach((el) => el.addEventListener('change', () => rebuild(false)));
 
@@ -487,7 +496,7 @@
     e.preventDefault();
     // Enter in a text field submits the form; ignore it unless the button was used.
     if (busy || e.submitter !== $('go')) return;
-    const chosen = tiles.map((_, i) => i).filter((i) => !off.has(i));
+    const chosen = chosenTiles();
     if (!chosen.length) return;
     const names = fileNames();
     const type = format();

@@ -67,6 +67,7 @@ canvas#preview{max-width:100%;height:auto}
 #overlay .hit:focus{outline:none;stroke:#ff7a5566}
 #overlay .tile{fill:transparent}
 #overlay .tile.off{fill:#0b0d12c4}
+#overlay .tile.on{fill:#ff7a5559}
 #overlay.picking{touch-action:none}
 #overlay.picking .tile{cursor:pointer}
 #overlay.picking .tile:focus-visible{stroke:var(--accent);stroke-width:4;vector-effect:non-scaling-stroke;outline:none}
