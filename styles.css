@@ -73,8 +73,7 @@ summary{cursor:pointer;font-weight:600}
 .files li{display:flex;gap:10px;align-items:center;padding:3px 2px}
 .files li input[type=text]{margin:0;flex:1;min-width:0}
 .files li span{color:var(--muted);font-size:13px;white-space:nowrap}
-.notes{margin-top:32px;color:var(--muted);text-align:center}
-.notes ul{list-style:none;padding:0}
+.notes{margin-top:32px;color:var(--muted)}
 .notes h2{color:var(--ink);font-size:1.1rem}
 .notes li{margin-bottom:6px}
 .notes strong{color:var(--ink)}
