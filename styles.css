@@ -54,7 +54,7 @@ input[type=checkbox]{accent-color:var(--accent)}
 .zoom button{min-width:34px;padding:4px 11px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-weight:600;cursor:pointer}
 .zoom button:disabled{opacity:.4;cursor:default}
 .zoom output{min-width:56px;font-size:13px;color:var(--muted)}
-.viewport{position:relative;overflow:hidden;overflow:clip;height:60vh;border:1px solid #d9dde8;border-radius:10px;cursor:grab;touch-action:none;user-select:none;background:repeating-conic-gradient(#f4f4f4 0 25%,#fff 0 50%) 0 0/16px 16px}
+.viewport{position:relative;overflow:hidden;overflow:clip;height:60vh;border:1px solid #9ea3ad;border-radius:10px;cursor:grab;touch-action:none;user-select:none;background:repeating-conic-gradient(#b4b8bf 0 25%,#c0c4ca 0 50%) 0 0/16px 16px}
 /* Once an image is loaded the workspace uses the whole window; the rest stays centred. */
 main:has(#editor:not([hidden])){max-width:1900px}
 main:has(#editor:not([hidden]))>:not(#editor){max-width:928px;margin-left:auto;margin-right:auto}
